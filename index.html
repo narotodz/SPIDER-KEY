@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تسجيل الدخول</title>
+<style>
+body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#f5f7fa,#c3cfe2);margin:0;display:flex;justify-content:center;align-items:center;height:100vh;}
+.container{background:#fff;padding:30px;border-radius:12px;box-shadow:0 8px 25px rgba(0,0,0,0.15);width:100%;max-width:400px;}
+h2{text-align:center;margin-bottom:20px;color:#007bff;}
+input{width:100%;padding:10px;margin:10px 0;border-radius:8px;border:1px solid #ccc;box-sizing:border-box;}
+button{width:100%;padding:10px;border:none;border-radius:8px;background:#28a745;color:#fff;font-size:16px;cursor:pointer;margin-top:10px;transition:0.3s;}
+button:hover{background:#218838;}
+.error{color:red;text-align:center;margin-top:10px;}
+.success{color:green;text-align:center;margin-top:10px;}
+.toggle-link{text-align:center;margin-top:15px;cursor:pointer;color:#007bff;}
+.toggle-link:hover{text-decoration:underline;}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2 id="formTitle">تسجيل جديد</h2>
+
+<input type="text" id="username" placeholder="الاسم">
+<input type="email" id="email" placeholder="البريد الإلكتروني">
+<input type="password" id="password" placeholder="كلمة المرور">
+<input type="password" id="confirmPassword" placeholder="تأكيد كلمة المرور" />
+
+<button id="submitBtn">تسجيل</button>
+<div class="error" id="errorMsg"></div>
+<div class="success" id="successMsg"></div>
+<div class="toggle-link" id="toggleForm">لديك حساب؟ تسجيل الدخول</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, where, doc, updateDoc } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBIwo_5BOqc1P9CO1l3054Gc3S9h1vqHmY",
+  authDomain: "codesspider-4ba2b.firebaseapp.com",
+  projectId: "codesspider-4ba2b",
+  storageBucket: "codesspider-4ba2b.appspot.com",
+  messagingSenderId: "20155738358",
+  appId: "1:20155738358:web:115ab5d0de395a21e824d7"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+let mode="register"; // register or login
+
+const formTitle = document.getElementById('formTitle');
+const submitBtn = document.getElementById('submitBtn');
+const toggleForm = document.getElementById('toggleForm');
+const confirmPasswordInput = document.getElementById('confirmPassword');
+const usernameInput = document.getElementById('username');
+const emailInput = document.getElementById('email');
+const passwordInput = document.getElementById('password');
+const errorMsg = document.getElementById('errorMsg');
+const successMsg = document.getElementById('successMsg');
+
+toggleForm.addEventListener('click', ()=>{
+  errorMsg.textContent=''; successMsg.textContent='';
+  if(mode==="register"){
+    mode="login";
+    formTitle.textContent="تسجيل الدخول";
+    submitBtn.textContent="دخول";
+    confirmPasswordInput.style.display="none";
+    usernameInput.style.display="none";
+    toggleForm.textContent="ليس لديك حساب؟ تسجيل جديد";
+  } else {
+    mode="register";
+    formTitle.textContent="تسجيل جديد";
+    submitBtn.textContent="تسجيل";
+    confirmPasswordInput.style.display="block";
+    usernameInput.style.display="block";
+    toggleForm.textContent="لديك حساب؟ تسجيل الدخول";
+  }
+});
+
+submitBtn.addEventListener('click', async ()=>{
+  const username = usernameInput.value.trim();
+  const email = emailInput.value.trim();
+  const password = passwordInput.value.trim();
+  const confirmPassword = confirmPasswordInput.value.trim();
+  errorMsg.textContent=''; successMsg.textContent='';
+
+  if(!email || !password || (mode==="register" && !username)){ 
+    errorMsg.textContent="الرجاء ملء جميع الحقول"; 
+    return; 
+  }
+
+  try{
+    const q = query(collection(db,'users'), where('email','==',email));
+    const snapshot = await getDocs(q);
+
+    if(mode==="register"){
+      if(!confirmPassword){ errorMsg.textContent="الرجاء تأكيد كلمة المرور"; return; }
+      if(password!==confirmPassword){ errorMsg.textContent="كلمة المرور غير متطابقة"; return; }
+      if(!snapshot.empty){ errorMsg.textContent="هذا البريد مستخدم بالفعل"; return; }
+      await addDoc(collection(db,'users'), { 
+        username, email, password, role:'user', createdAt:new Date(), lastLogin:null, loginCount:0, status:'Active'
+      });
+      successMsg.textContent="تم التسجيل بنجاح!";
+      setTimeout(()=>{ window.location.href='index2.html'; }, 1000);
+
+    } else if(mode==="login"){
+      if(snapshot.empty){ errorMsg.textContent="المستخدم غير موجود"; return; }
+      let userId = '';
+      let userData = {};
+      let valid=false;
+      snapshot.forEach(docSnap=>{ 
+        if(docSnap.data().password===password){
+          userId = docSnap.id; 
+          userData = docSnap.data();
+          valid=true; 
+        }
+      });
+      if(!valid){ errorMsg.textContent="كلمة المرور غير صحيحة"; return; }
+
+      if(userData.status === 'Disabled'){
+        errorMsg.textContent = "هذا الحساب معطل، يرجى التواصل مع الإدارة.";
+        return;
+      }
+
+      // تحديث آخر تسجيل دخول وعدد الدخول
+      await updateDoc(doc(db,'users',userId), { 
+        lastLogin: new Date(), 
+        loginCount: (userData.loginCount || 0) + 1 
+      });
+
+      // حفظ جلسة المستخدم
+      localStorage.setItem('currentUser', JSON.stringify({id:userId, role:userData.role, username:userData.username}));
+
+      successMsg.textContent="تم تسجيل الدخول بنجاح!";
+      setTimeout(()=>{ window.location.href='index2.html'; }, 1000);
+    }
+
+  }catch(err){
+    console.error(err);
+    errorMsg.textContent="حدث خطأ، حاول مرة أخرى";
+  }
+});
+</script>
+
+</body>
+</html>
